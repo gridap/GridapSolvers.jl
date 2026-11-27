@@ -136,3 +136,5 @@ end
   end
   return update!(x,δ,γ)
 end
+
+SolverInterfaces.get_solver_tolerances(s::CGSolver) = s.log.tols # inexact-Newton requires this

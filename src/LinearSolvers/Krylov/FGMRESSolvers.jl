@@ -197,3 +197,5 @@ function Gridap.Algebra.solve!(x::AbstractVector,ns::FGMRESNumericalSetup,b::Abs
   finalize!(log,β)
   return x
 end
+
+SolverInterfaces.get_solver_tolerances(s::FGMRESSolver) = s.log.tols # inexact-Newton requires this
