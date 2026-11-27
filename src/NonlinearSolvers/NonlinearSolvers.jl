@@ -18,7 +18,7 @@ module NonlinearSolvers
   export ContinuationFEOperator
 
   include("NewtonRaphsonSolver.jl")
-  export NewtonSolver
+  export NewtonSolver, EisenstatWalker
 
   include("NLsolve.jl")
   export NLsolveNonlinearSolver
