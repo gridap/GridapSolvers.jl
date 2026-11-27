@@ -195,7 +195,8 @@ function Gridap.Algebra.solve!(x::AbstractVector,ns::FGMRESNumericalSetup,b::Abs
     for i in 1:j
       x .+= g[i] .* Z[i]
     end
-    krylov_residual!(V[1],x,A,b,Pl,zl)
+    # The residual is only needed if we restart
+    !done && krylov_residual!(V[1],x,A,b,Pl,zl)
   end
 
   finalize!(log,β)
