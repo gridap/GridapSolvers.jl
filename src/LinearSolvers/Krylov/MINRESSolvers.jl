@@ -3,20 +3,24 @@
       ...
     end
 
-    MINRESSolver(m;Pl=nothing,maxiter=100,atol=1e-12,rtol=1.e-6,verbose=false,name="MINRES")
+    MINRESSolver(m;Pl=nothing,maxiter=100,atol=1e-12,rtol=1.e-6,zero_initial_guess=false,verbose=false,name="MINRES")
 
   MINRES solver, with optional left preconditioners `Pl`. The preconditioner must be 
   symmetric and positive definite.
+
+  If `zero_initial_guess=true`, the solver ignores the contents of `x` and starts from zero, which
+  saves one matrix-vector product per solve.
 """
 struct MINRESSolver <: Gridap.Algebra.LinearSolver
   Pl  :: Union{Gridap.Algebra.LinearSolver,Nothing}
   log :: ConvergenceLog{Float64}
+  zero_initial_guess :: Bool
 end
 
-function MINRESSolver(;Pl=nothing,maxiter=1000,atol=1e-12,rtol=1.e-6,verbose=false,name="MINRES")
+function MINRESSolver(;Pl=nothing,maxiter=1000,atol=1e-12,rtol=1.e-6,zero_initial_guess=false,verbose=false,name="MINRES")
   tols = SolverTolerances{Float64}(maxiter=maxiter,atol=atol,rtol=rtol)
   log  = ConvergenceLog(name,tols,verbose=verbose)
-  return MINRESSolver(Pl,log)
+  return MINRESSolver(Pl,log,zero_initial_guess)
 end
 
 AbstractTrees.children(s::MINRESSolver) = [s.Pl]
@@ -87,8 +91,12 @@ function Gridap.Algebra.solve!(x::AbstractVector,ns::MINRESNumericalSetup,b::Abs
   fill!(Vold,zero(T))
   fill!(Zold,zero(T))
 
-  mul!(Vnew,A,x)
-  Vnew .= b .- Vnew
+  if solver.zero_initial_guess
+    fill!(x,zero(T)); Vnew .= b
+  else
+    mul!(Vnew,A,x)
+    Vnew .= b .- Vnew
+  end
   fill!(Znew,zero(T))
   !isnothing(Pl) ? solve!(Znew,Pl,Vnew) : copy!(Znew,Vnew)
 

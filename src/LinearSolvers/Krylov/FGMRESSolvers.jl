@@ -4,7 +4,7 @@
       ...
     end
 
-    FGMRESSolver(m,Pr;Pl=nothing,restart=false,m_add=1,maxiter=100,atol=1e-12,rtol=1.e-6,verbose=false,name="FGMRES")
+    FGMRESSolver(m,Pr;Pl=nothing,restart=false,m_add=1,maxiter=100,atol=1e-12,rtol=1.e-6,zero_initial_guess=false,verbose=false,name="FGMRES")
 
   Flexible GMRES solver, with right-preconditioner `Pr` and optional left-preconditioner `Pl`.
 
@@ -13,6 +13,9 @@
    - If `restart=true`, the basis size is fixed and restarted every `m` iterations.
    - If `restart=false`, the basis size is allowed to increase. When full, the solver 
      allocates `m_add` new basis vectors at a time.
+
+  If `zero_initial_guess=true`, the solver ignores the contents of `x` and starts from zero, which
+  saves one matrix-vector product per solve.
 """
 struct FGMRESSolver <: Gridap.Algebra.LinearSolver
   m       :: Int
@@ -21,12 +24,13 @@ struct FGMRESSolver <: Gridap.Algebra.LinearSolver
   Pr      :: Gridap.Algebra.LinearSolver
   Pl      :: Union{Gridap.Algebra.LinearSolver,Nothing}
   log     :: ConvergenceLog{Float64}
+  zero_initial_guess :: Bool
 end
 
-function FGMRESSolver(m,Pr;Pl=nothing,restart=false,m_add=1,maxiter=100,atol=1e-12,rtol=1.e-6,verbose=false,name="FGMRES")
+function FGMRESSolver(m,Pr;Pl=nothing,restart=false,m_add=1,maxiter=100,atol=1e-12,rtol=1.e-6,zero_initial_guess=false,verbose=false,name="FGMRES")
   tols = SolverTolerances{Float64}(maxiter=maxiter,atol=atol,rtol=rtol)
   log  = ConvergenceLog(name,tols,verbose=verbose)
-  return FGMRESSolver(m,restart,m_add,Pr,Pl,log)
+  return FGMRESSolver(m,restart,m_add,Pr,Pl,log,zero_initial_guess)
 end
 
 function restart(s::FGMRESSolver,k::Int)
@@ -137,7 +141,7 @@ function Gridap.Algebra.solve!(x::AbstractVector,ns::FGMRESNumericalSetup,b::Abs
   fill!(zl,zero(eltype(zl)))
 
   # Initial residual
-  krylov_residual!(V[1],x,A,b,Pl,zl)
+  krylov_initial_residual!(V[1],x,A,b,Pl,zl,solver.zero_initial_guess)
   β    = norm(V[1])
   done = init!(log,β)
   while !done
