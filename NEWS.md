@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Added
 
-- Added CondensedBlockJacobi solver, same as the BlockJacobi solver but with condensed local problems (for high-order discretizations). Works in serial and distributed.
+- Added CondensedBlockJacobi solver, same as the BlockJacobi solver but with condensed local problems (for high-order discretizations). Works in serial and distributed. Since PR[#113](https://github.com/gridap/GridapSolvers.jl/pull/113).
 
 ## [0.7.1] - 2026-04-23
 
