@@ -6,6 +6,7 @@ include("BlockSolvers/BlockSolvers.jl")
 include("PatchBasedSmoothers/PatchBasedSmoothers.jl")
 include("LinearSolvers/LinearSolvers.jl")
 include("NonlinearSolvers/NonlinearSolvers.jl")
+include("TransferOperators/TransferOperators.jl")
 
 using GridapSolvers.SolverInterfaces
 using GridapSolvers.MultilevelTools
@@ -13,6 +14,7 @@ using GridapSolvers.BlockSolvers
 using GridapSolvers.LinearSolvers
 using GridapSolvers.PatchBasedSmoothers
 using GridapSolvers.NonlinearSolvers
+using GridapSolvers.TransferOperators
 
 # MultilevelTools
 export get_parts, generate_level_parts, generate_subparts
@@ -49,6 +51,9 @@ export PatchDecomposition
 export PatchFESpace
 export PatchBasedLinearSolver
 export Closure
+
+# TransferOperators
+export averaged_local_operator
 
 include("extensions.jl")
 

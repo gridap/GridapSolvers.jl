@@ -21,6 +21,10 @@ if TESTCASE ∈ ("all", "seq", "seq-block")
   include("BlockSolvers/seq/runtests.jl")
 end
 
+if TESTCASE ∈ ("all", "seq", "seq-transfer")
+  include("TransferOperators/seq/runtests.jl")
+end
+
 if TESTCASE ∈ ("all", "seq", "seq-applications")
   include("Applications/seq/runtests.jl")
 end
