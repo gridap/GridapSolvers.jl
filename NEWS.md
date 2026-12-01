@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - `GMRESSolver` and `FGMRESSolver` no longer compute the residual after their last iteration.
+- Added inexact Newton to `NewtonSolver` through the new `forcing` keyword, together with the `EisenstatWalker` forcing term.
+- Added the `reuse_preconditioner` keyword to `NewtonSolver`, to set up the linear solver once per nonlinear solve.
 
 ## [0.7.1] - 2026-04-23
 
