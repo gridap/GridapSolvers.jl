@@ -10,6 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Added
 
 - Added CondensedBlockJacobi solver, same as the BlockJacobi solver but with condensed local problems (for high-order discretizations). Works in serial and distributed. Since PR[#113](https://github.com/gridap/GridapSolvers.jl/pull/113).
+- Added `get_solver_tolerances` for `CGSolver`, `GMRESSolver`, `FGMRESSolver` and `MINRESSolver`.
+- Added the `zero_initial_guess` keyword to `GMRESSolver`, `FGMRESSolver`, `CGSolver` and `MINRESSolver`. If set, the solver starts from zero and skips the first matrix-vector product, which is useful for Krylov smoothers.
+
+### Changed
+
+- `GMRESSolver` and `FGMRESSolver` no longer compute the residual after their last iteration.
 - Added `numerical_setup!` for `GMGLinearSolverFromMatrices`, for level matrices that have been updated in-place.
 
 ### Fixed
