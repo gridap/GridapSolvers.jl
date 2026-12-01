@@ -250,11 +250,25 @@ function Algebra.numerical_setup!(
   ns::GMGNumericalSetup{<:GMGLinearSolverFromMatrices},
   mat::AbstractMatrix
 )
-  msg = "
-    GMGLinearSolverFromMatrices does not support updates.\n
-    Please use GMGLinearSolverFromWeakform instead.
-  "
-  @error msg
+  # The caller has already updated the level matrices in place (the finest one being `mat`),
+  # so we only need to redo the setup of the smoothers and the coarsest solver
+  s = ns.solver
+  nlevs = num_levels(s)
+  smatrices = gmg_compute_matrices(s,mat)
+  map(linear_indices(smatrices),smatrices) do lev, Ah
+    if lev != nlevs
+      if isa(s.interp[lev],BlockJacobiProlongationOperator)
+        MultilevelTools.update_transfer_operator!(s.interp[lev],Ah)
+      end
+      numerical_setup!(ns.pre_smoothers_caches[lev],Ah)
+      if !(s.pre_smoothers === s.post_smoothers)
+        numerical_setup!(ns.post_smoothers_caches[lev],Ah)
+      end
+    else
+      numerical_setup!(ns.coarsest_solver_cache,Ah)
+    end
+  end
+  return ns
 end
 
 function Algebra.numerical_setup!(
