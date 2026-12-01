@@ -44,7 +44,7 @@ end
 function LinearAlgebra.mul!(y::PVector,op::BlockJacobiProlongationOperator,x::Union{Nothing,PVector})
   ns = op.caches
   mat, patch_rows, patch_cols, caches = ns.matrix, ns.patch_rows, ns.patch_cols, ns.cache
-  x_c, b_c, cache = caches
+  x_c, b_c, cache, _ = caches
 
   mul!(b_c,op.op,x) # Regular prolongation
   consistent!(b_c) |> wait

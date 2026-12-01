@@ -31,7 +31,7 @@ function Algebra.solve!(x::AbstractVector,ns::_CachedPETScNS,b::AbstractVector)
   @assert x === ns.owners[1]
   @assert b === ns.owners[2]
   solve!(ns.X,ns.ns,ns.B)
-  consistent!(x)
+  consistent!(x) |> wait
   return x
 end
 

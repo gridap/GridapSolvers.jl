@@ -2,6 +2,7 @@ module CondensedBlockJacobiTests
 
 using Test
 using LinearAlgebra
+using SparseArrays
 
 using Gridap
 using Gridap.Algebra, Gridap.Geometry, Gridap.Adaptivity
@@ -32,6 +33,27 @@ function block_jacobi_solve(S, A::PSparseMatrix, b::PVector)
   solve!(x, numerical_setup(symbolic_setup(S, A), A), b)
 end
 
+# α*A on the same sparsity pattern (`α*A` drops the stored zeros)
+function scale_values(A::AbstractSparseMatrix, α)
+  B = copy(A)
+  nonzeros(B) .*= α
+  return B
+end
+
+function scale_values(A::PSparseMatrix, α)
+  values = map(a -> scale_values(a, α), partition(A))
+  return PSparseMatrix(values, partition(axes(A,1)), partition(axes(A,2)), A.assembled)
+end
+
+# numerical_setup! with new values on the same pattern: the solution for 2A is x/2
+function block_jacobi_resolve(S, A, b)
+  ns = numerical_setup(symbolic_setup(S, A), A)
+  numerical_setup!(ns, scale_values(A, 2))
+  x = allocate_in_domain(A)
+  fill!(x, 0.0)
+  solve!(x, ns, b)
+end
+
 random_rhs(A) = rand(size(A,1))
 random_rhs(A::PSparseMatrix) = prand(partition(axes(A,1)))
 
@@ -48,11 +70,13 @@ function exactness_driver(model, reffe, biform)
   ptopo = PatchTopology(ReferenceFE{0}, model)
   S = BlockJacobiSolver(V, ptopo; assembly = :star)
   x0 = block_jacobi_solve(S, A, b)
+  @test norm(2*block_jacobi_resolve(S, A, b) - x0) < 1.e-10 * norm(x0)
   for block_ptopo in (PatchBasedSmoothers.cell_patch_topology(V), parent_patch_topology(model))
     for caching in (:none, :interior, :all)
       Sc = CondensedBlockJacobiSolver(V, ptopo, block_ptopo; assembly = :star, caching)
       x1 = block_jacobi_solve(Sc, A, b)
       @test norm(x1 - x0) < 1.e-10 * norm(x0)
+      @test norm(2*block_jacobi_resolve(Sc, A, b) - x0) < 1.e-10 * norm(x0)
     end
   end
 end

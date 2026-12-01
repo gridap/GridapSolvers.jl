@@ -72,23 +72,23 @@ function Algebra.numerical_setup(ss::BlockJacobiSS,mat::AbstractMatrix)
   return BlockJacobiNS(solver, mat, patch_rows, patch_cols, cache)
 end
 
+# The local matrices need the rows of the patches owned by other ranks: we fetch them, and
+# the extra columns they bring. The rows are the solver rows, so patch_rows are still valid.
 function Algebra.numerical_setup(ss::BlockJacobiSS,mat::PSparseMatrix)
+  SolverInterfaces.check_local_layout(mat; own_first_cols = true)
   solver = ss.solver
 
-  new_rows = map(SolverInterfaces.split_indices, solver.rows)
-  new_mat  = SolverInterfaces.fetch_ghost_rows(mat, new_rows)
+  new_mat, mat_cache = consistent(mat,solver.rows;reuse=true) |> fetch
   new_cols = partition(axes(new_mat,2))
-
-  patch_rows = reindex_patch_ids(solver.patch_rows, solver.rows, new_rows)
   patch_cols = reindex_patch_ids(solver.patch_cols, solver.cols, new_cols)
 
   caches = map(partition(mat)) do _
     (CachedArray(eltype(mat),1), CachedArray(eltype(mat),2))
   end
   x_c = pzeros(eltype(mat),new_cols)
-  b_c = pzeros(eltype(mat),new_rows)
-  cache = (x_c,b_c,caches)
-  return BlockJacobiNS(solver, new_mat, patch_rows, patch_cols, cache)
+  b_c = pzeros(eltype(mat),solver.rows)
+  cache = (x_c,b_c,caches,mat_cache)
+  return BlockJacobiNS(solver, new_mat, solver.patch_rows, patch_cols, cache)
 end
 
 function Algebra.numerical_setup!(ns::BlockJacobiNS,mat::AbstractMatrix,vec::AbstractVector)
@@ -100,24 +100,15 @@ function Algebra.numerical_setup!(ns::BlockJacobiNS,mat::AbstractMatrix)
   return ns
 end
 
+# Same sparsity pattern as the matrix of numerical_setup: only the values are fetched again.
 function Algebra.numerical_setup!(ns::BlockJacobiNS,mat::PSparseMatrix)
-  x_c, b_c, caches = ns.cache
-
-  new_rows = partition(axes(b_c,1))
-  ns.matrix = SolverInterfaces.fetch_ghost_rows(mat, new_rows)
-  new_cols = partition(axes(ns.matrix,2))
-  
-  same_new_cols = PartitionedArrays.matching_local_indices(PRange(new_cols),axes(x_c,1))
-  if !same_new_cols
-    ns.patch_cols = reindex_patch_ids(ns.solver.patch_cols, ns.solver.cols, new_cols)
-    ns.cache = (pzeros(eltype(mat),new_cols),b_c,caches)
-  end
-
+  _, _, _, mat_cache = ns.cache
+  consistent!(ns.matrix,mat,mat_cache) |> wait
   return ns
 end
 
 function reindex_patch_ids(patch_ids_old, ids_old, ids_new)
-  old_to_new = map(GridapDistributed.find_local_to_local_map,ids_old,ids_new)
+  old_to_new = map(GridapDistributed.local_to_local_map,ids_old,ids_new)
   patch_ids_new = map(patch_ids_old,old_to_new) do patch_ids_old, old_to_new
     collect(Vector{Int32},(old_to_new[old] for old in patch_ids_old))
   end
@@ -132,7 +123,7 @@ end
 
 function Algebra.solve!(x::PVector,ns::BlockJacobiNS,b::PVector)
   mat, patch_rows, patch_cols, caches = ns.matrix, ns.patch_rows, ns.patch_cols, ns.cache
-  x_c, b_c, cache = caches
+  x_c, b_c, cache, _ = caches
 
   copy!(b_c,b)
   consistent!(b_c) |> wait

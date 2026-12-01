@@ -151,7 +151,7 @@ function IterativeSolvers.ssor_iterable(
   ω::Real;
   maxiter::Int = 10
 )
-  iterables = map(own_values(x),own_values(A),own_values(b)) do _xi,_Aii,_bi
+  iterables = map(own_values(x),own_own_values(A),own_values(b)) do _xi,_Aii,_bi
     xi  = Vector(_xi)
     Aii = SparseMatrixCSC(_Aii)
     bi  = Vector(_bi)

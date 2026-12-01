@@ -27,14 +27,14 @@ function Gridap.Algebra.numerical_setup!(ns::JacobiNumericalSetup, A::AbstractMa
 end
 
 function Gridap.Algebra.numerical_setup(ss::JacobiSymbolicSetup,A::PSparseMatrix)
-  inv_diag = map(own_values(A)) do A
+  inv_diag = map(own_own_values(A)) do A
     1.0 ./ diag(A)
   end
   return JacobiNumericalSetup(inv_diag)
 end
 
 function Gridap.Algebra.numerical_setup!(ns::JacobiNumericalSetup, A::PSparseMatrix)
-  map(ns.inv_diag,own_values(A)) do inv_diag, A
+  map(ns.inv_diag,own_own_values(A)) do inv_diag, A
     inv_diag .= 1.0 ./ diag(A)
   end
   return ns

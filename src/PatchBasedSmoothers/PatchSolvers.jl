@@ -218,7 +218,7 @@ end
 # end
 # 
 # function reindex_patch_ids(old_patch_ids, old_ids, new_ids)
-#   id_map = GridapDistributed.find_local_to_local_map(old_ids, new_ids)
+#   id_map = GridapDistributed.local_to_local_map(old_ids, new_ids)
 #   new_patch_ids = Arrays.lazy_collect(lazy_map(Broadcasting(Reindex(id_map)),old_patch_ids))
 #   @assert !any(ids -> any(iszero,ids), new_patch_ids)
 #   return new_patch_ids

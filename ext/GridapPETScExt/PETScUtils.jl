@@ -57,7 +57,7 @@ end
 # Interpolation matrices
 
 function interpolation_operator(op,U_in,V_out;
-                                strat=SubAssembledRows(),
+                                strat=Assembled(),
                                 Tm=SparseMatrixCSR{0,PetscScalar,PetscInt},
                                 Tv=Vector{PetscScalar})
   out_dofs = get_fe_dof_basis(V_out)

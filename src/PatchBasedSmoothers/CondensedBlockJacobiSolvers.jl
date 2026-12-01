@@ -112,9 +112,7 @@ function Algebra.symbolic_setup(solver::CondensedBlockJacobiSolver, mat::SparseM
 end
 
 function Algebra.symbolic_setup(solver::CondensedBlockJacobiSolver, mat::PSparseMatrix)
-  rows = map(SolverInterfaces.split_indices, solver.rows)
-  patch_ids = map(Table, reindex_patch_ids(solver.patch_ids, solver.rows, rows))
-  block_ids = map(Table, reindex_patch_ids(solver.block_ids, solver.rows, rows))
+  rows, patch_ids, block_ids = solver.rows, solver.patch_ids, solver.block_ids
   patch_blocks, patch_B = map(patch_ids, block_ids, rows) do patch_ids, block_ids, rows
     condensation_patches(patch_ids, block_ids, local_length(rows))
   end |> tuple_of_arrays
@@ -467,15 +465,16 @@ end
 # The local matrix over the own and ghost rows: the columns of the same dofs, in row order
 function local_square_matrices(mat::PSparseMatrix)
   map(partition(mat), partition(axes(mat, 1)), partition(axes(mat, 2))) do A, rows, cols
-    row_to_col = GridapDistributed.find_local_to_local_map(rows, cols)
+    row_to_col = GridapDistributed.local_to_local_map(rows, cols)
     @check all(c -> c > 0, row_to_col) "A local row has no matching column"
     A[:, row_to_col]
   end
 end
 
 function Algebra.numerical_setup(ss::CondensedBlockJacobiSS, mat::PSparseMatrix)
+  SolverInterfaces.check_local_layout(mat; own_first_cols = true)
   caching = ss.solver.caching
-  new_mat = SolverInterfaces.fetch_ghost_rows(mat, ss.rows)
+  new_mat, mat_cache = consistent(mat, ss.rows; reuse = true) |> fetch
   block_gamma, pb_pos, pb_loc, block_data, patch_data, caches = map(
     local_square_matrices(new_mat), ss.block_ids, ss.patch_blocks, ss.patch_B
   ) do mat, block_ids, patch_blocks, patch_B
@@ -484,7 +483,7 @@ function Algebra.numerical_setup(ss::CondensedBlockJacobiSS, mat::PSparseMatrix)
   x_c = pzeros(eltype(mat), ss.rows)
   b_c = pzeros(eltype(mat), ss.rows)
   return CondensedBlockJacobiNS(
-    ss, new_mat, block_gamma, pb_pos, pb_loc, block_data, patch_data, (x_c, b_c, caches)
+    ss, new_mat, block_gamma, pb_pos, pb_loc, block_data, patch_data, (x_c, b_c, caches, mat_cache)
   )
 end
 
@@ -504,8 +503,8 @@ end
 function Algebra.numerical_setup!(ns::CondensedBlockJacobiNS, mat::PSparseMatrix)
   ss = ns.ss
   caching = ss.solver.caching
-  _, _, caches = ns.caches
-  ns.matrix = SolverInterfaces.fetch_ghost_rows(mat, ss.rows)
+  _, _, caches, mat_cache = ns.caches
+  consistent!(ns.matrix, mat, mat_cache) |> wait
   ns.block_data, ns.patch_data = map(
     local_square_matrices(ns.matrix), ss.block_ids, ns.block_gamma, ss.patch_blocks, ss.patch_B, ns.pb_pos, ns.pb_loc, caches
   ) do mat, block_ids, block_gamma, patch_blocks, patch_B, pb_pos, pb_loc, caches
@@ -535,7 +534,7 @@ end
 
 function Algebra.solve!(x::PVector, ns::CondensedBlockJacobiNS, b::PVector)
   ss = ns.ss
-  x_c, b_c, caches = ns.caches
+  x_c, b_c, caches, _ = ns.caches
 
   copy!(b_c, b)
   consistent!(b_c) |> wait

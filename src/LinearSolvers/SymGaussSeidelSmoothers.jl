@@ -153,6 +153,7 @@ function _gs_decompose_matrix(A::AbstractMatrix)
 end
 
 function _gs_decompose_matrix(A::PSparseMatrix{T}) where T
+  SolverInterfaces.check_local_layout(A; own_first_rows = true, own_first_cols = true)
   values  = partition(A)
   indices = isa(PartitionedArrays.getany(values),SparseMatrixCSC) ? partition(axes(A,2)) : partition(axes(A,1))
   L,U = map(values,indices) do A, indices

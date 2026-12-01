@@ -207,7 +207,7 @@ function ModelHierarchy(
   my_num_parts = map(root_parts) do _p
     num_parts(model_parts) # == -1 if !i_am_in(my_parts)
   end
-  main_num_parts = PartitionedArrays.getany(emit(my_num_parts))
+  main_num_parts = PartitionedArrays.getany(multicast(my_num_parts))
 
   if main_num_parts == num_procs_x_level[end] # Coarsest model
     if mesh_refinement

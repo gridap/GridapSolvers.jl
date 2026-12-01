@@ -10,7 +10,6 @@ using BlockArrays
 using Gridap.Arrays
 
 using GridapSolvers
-using GridapSolvers.SolverInterfaces: fetch_ghost_rows
 
 function mass(model)
   reffe = ReferenceFE(lagrangian, Float64, 1)
@@ -42,23 +41,11 @@ model = CartesianDiscreteModel(ranks,parts,(0,1,0,1),(8,8))
 
 A, V = hdiv(model,2)
 
-mats = partition(A)
-rows = partition(axes(A,1))
-cols = partition(axes(A,2))
-@assert PartitionedArrays.matching_own_indices(PRange(rows), PRange(cols))
+# Fetch the ghost rows of the FE dofs (see GridapDistributed's PArraysExtras.jl)
+new_rows = partition(get_free_dof_ids(V))
+B = consistent(A, new_rows) |> fetch
 
-new_rows = map(partition(get_free_dof_ids(V))) do ids
-  OwnAndGhostIndices(
-    OwnIndices(global_length(ids), part_id(ids), own_to_global(ids)),
-    GhostIndices(global_length(ids), ghost_to_global(ids), ghost_to_owner(ids))
-  )
-end
-
-B = fetch_ghost_rows(A, new_rows)
-new_rows, new_cols = partition(axes(B,1)), partition(axes(B,2));
-
-A_main = PartitionedArrays.getany(partition(PartitionedArrays.to_trivial_partition(A)))
-
+A_main = centralize(A)
 map(partition(B),partition(axes(B,1)),partition(axes(B,2))) do b, r, c
-  b == A_main[r,c]
+  b == A_main[local_to_global(r),local_to_global(c)]
 end

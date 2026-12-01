@@ -97,7 +97,7 @@ function change_parts_indices(indices, new_parts)
   l2g = !isnothing(indices) ? map(local_to_global, indices) : nothing
   l2o = !isnothing(indices) ? map(local_to_owner, indices) : nothing
 
-  ng = emit(change_parts(ng,new_parts;default=0))
+  ng = multicast(change_parts(ng,new_parts;default=0))
   new_l2g = change_parts(l2g, new_parts; default=Int[])
   new_l2o = change_parts(l2o, new_parts; default=Int32[])
   return map(LocalIndices,ng, new_parts, new_l2g, new_l2o)
