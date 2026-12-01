@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - `GMRESSolver` and `FGMRESSolver` no longer compute the residual after their last iteration.
+- Added `numerical_setup!` for `GMGLinearSolverFromMatrices`, for level matrices that have been updated in-place.
+
+### Fixed
+
+- Added the missing `numerical_setup!` for the IterativeSolvers.jl wrappers, which Gridap's ODE solvers call at every stage. Closes #60.
 
 ## [0.7.1] - 2026-04-23
 
