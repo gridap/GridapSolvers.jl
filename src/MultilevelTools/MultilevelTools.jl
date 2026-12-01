@@ -2,6 +2,7 @@ module MultilevelTools
 
 using MPI
 using LinearAlgebra
+using SparseArrays
 using FillArrays
 using BlockArrays
 

@@ -204,8 +204,13 @@ function DistributedGridTransferOperator(
   elseif mode == :solution
     cache_refine = _get_projection_cache(lev,sh,qdegree,mode,solver)
   else
-    cache_refine = _get_dual_projection_cache(lev,sh,qdegree,solver)
-    restriction_method = :dual_projection
+    cache_refine = _get_transpose_cache(lev,sh)
+    if isnothing(cache_refine)
+      cache_refine = _get_dual_projection_cache(lev,sh,qdegree,solver)
+      restriction_method = :dual_projection
+    else
+      restriction_method = :transpose
+    end
   end
 
   # Redistribution
@@ -229,14 +234,121 @@ function _get_interpolation_cache(lev::Int,sh::FESpaceHierarchy,qdegree,mode::Sy
     fv_H = zero_free_values(UH)
     dv_H = (mode == :solution) ? get_dirichlet_dof_values(UH) : zero_dirichlet_values(UH)
 
-    cache_refine = model_h, Uh, fv_h, dv_h, UH, fv_H, dv_H
+    matrices = interpolation_matrices(Uh,UH,model_h)
+    cache_refine = model_h, Uh, fv_h, dv_h, UH, fv_H, dv_H, matrices
   else
     model_h = get_model_before_redist(sh,lev)
     Uh      = get_fe_space_before_redist(sh,lev)
-    cache_refine = model_h, Uh, nothing, nothing, nothing, nothing, nothing
+    cache_refine = model_h, Uh, nothing, nothing, nothing, nothing, nothing, nothing
   end
 
   return cache_refine
+end
+
+# For each part, the matrices `(Pf,Pd,work)` that interpolate the coarse space `UH` into the fine
+# space `Uh`: the owned free values of the interpolant are `Pf*xH + Pd*dH`, with `xH` the local free
+# values and `dH` the Dirichlet values of `UH`. `work` is a buffer for the products. Returns
+# `nothing` for the spaces excluded by `_has_interpolation_matrices`.
+function interpolation_matrices(Uh,UH,model_h)
+  _has_interpolation_matrices(Uh) || return nothing
+  glues = map(get_adaptivity_glue,local_views(model_h))
+  dofs = partition(get_free_dof_ids(Uh))
+  return map(_local_interpolation_matrices,local_views(Uh),local_views(UH),glues,dofs)
+end
+
+# Spaces with linear constraints (hanging dofs) or with metadata (e.g. a zero mean, which shifts
+# the free values in `FEFunction`) are interpolated with `interpolate!`
+_has_interpolation_matrices(U) = false
+_has_interpolation_matrices(U::DistributedSingleFieldFESpace{A,B,C,D,Nothing}) where {A,B,C,D} = !has_constraints(U)
+
+# The entries of local coarse dof k are the interpolant of the coarse function equal to one at dof k
+# of every coarse cell. It is built as in `interpolate!`, so that any change of basis (e.g. the
+# Raviart-Thomas sign flips) is included. Entries below `droptol` are rounding errors.
+function _local_interpolation_matrices(Uh,UH,glue,dofs)
+  droptol = 100*eps()
+  dof_basis = get_fe_dof_basis(Uh)
+  trian_h = get_triangulation(dof_basis)
+  rows, cols, parents = get_cell_dof_ids(Uh), get_cell_dof_ids(UH), glue.n2o_faces_map[end]
+  ndofs_H = length(first(cols))
+  @check all(ids -> length(ids) == ndofs_H, cols) "The cells of the coarse space must have the same number of dofs"
+  local_to_own_dof = local_to_own(dofs)
+
+  I, J, V = Int32[], Int32[], Float64[]    # Free coarse dofs
+  Id, Jd, Vd = Int32[], Int32[], Float64[] # Dirichlet coarse dofs
+  rows_cache, cols_cache = array_cache(rows), array_cache(cols)
+  for k in 1:ndofs_H
+    unit = zeros(ndofs_H); unit[k] = 1
+    uH = CellField(UH,Fill(unit,length(cols)))
+    cell_values = dof_basis(CellField(uH,trian_h,DomainStyle(dof_basis)))
+    values_cache = array_cache(cell_values)
+    for (c,parent) in enumerate(parents)
+      col = getindex!(cols_cache,cols,parent)[k]
+      values = getindex!(values_cache,cell_values,c)
+      row_ids = getindex!(rows_cache,rows,c)
+      for (i,row) in enumerate(row_ids)
+        (row > 0 && abs(values[i]) > droptol) || continue
+        row = local_to_own_dof[row]
+        iszero(row) && continue
+        if col > 0
+          push!(I,row); push!(J,col); push!(V,values[i])
+        else
+          push!(Id,row); push!(Jd,-col); push!(Vd,values[i])
+        end
+      end
+    end
+  end
+  # Fine dofs shared by several cells get the same value from each
+  keep(a,b) = b
+  n, m, md = own_length(dofs), num_free_dofs(UH), num_dirichlet_dofs(UH)
+  return sparse(I,J,V,n,m,keep), sparse(Id,Jd,Vd,n,md,keep), zeros(n)
+end
+
+# Interpolates the coarse free values `fv_H` into `fv_h`. Ghosts are made consistent, as in `interpolate!`.
+function _interpolate!(fv_h,matrices,fv_H,dv_H,Uh,UH)
+  wait(consistent!(fv_H))
+  map(own_values(fv_h),matrices,partition(fv_H),dv_H) do yh, (Pf,Pd,work), xH, dH
+    mul!(work,Pf,xH)
+    nnz(Pd) > 0 && mul!(work,Pd,dH,1,1)
+    copyto!(yh,work)
+  end
+  wait(consistent!(fv_h))
+  return fv_h
+end
+
+function _interpolate!(fv_h,::Nothing,fv_H,dv_H,Uh,UH)
+  uH = FEFunction(UH,fv_H,dv_H)
+  interpolate!(uH,fv_h,Uh)
+  return fv_h
+end
+
+# For nested spaces, the restriction of a residual is the transpose of the interpolation. Each part
+# applies the transpose of its owned rows, then the ghost contributions are assembled.
+function _get_transpose_cache(lev::Int,sh::FESpaceHierarchy)
+  Uh = get_fe_space_before_redist(sh,lev)
+  _has_interpolation_matrices(Uh) || return nothing
+
+  cparts = get_level_parts(sh,lev+1)
+  model_h = get_model_before_redist(sh,lev)
+  if i_am_in(cparts)
+    UH = get_fe_space(sh,lev+1)
+    matrices = interpolation_matrices(Uh,UH,model_h)
+    transposes = map(((Pf,Pd,work),) -> (sparse(transpose(Pf)),similar(work)),matrices)
+    cache_refine = model_h, Uh, zero_free_values(Uh), UH, zero_free_values(UH), transposes
+  else
+    cache_refine = model_h, Uh, nothing, nothing, nothing, nothing
+  end
+  return cache_refine
+end
+
+# Restriction `y` of the fine residual `x_h`
+function _restrict_with_transposes!(y,fv_H,transposes,x_h)
+  map(partition(fv_H),transposes,own_values(x_h)) do yH, (Pt,work), xh
+    copyto!(work,xh)
+    mul!(yH,Pt,work)
+  end
+  wait(assemble!(fv_H))
+  copy!(y,fv_H)
+  return y
 end
 
 function _get_projection_cache(lev::Int,sh::FESpaceHierarchy,qdegree,mode::Symbol,solver)
@@ -331,6 +443,10 @@ function _get_redistribution_cache(lev::Int,sh::FESpaceHierarchy,mode::Symbol,op
     model_h, Uh, fv_h, dv_h, UH, fv_H, dv_H = cache_refine
     op = RedistributionOperator(sh[lev],true)
     cache_exchange = redistribution_cache(fv_h, op, fv_h_red)
+  elseif restriction_method == :transpose
+    model_h, Uh, fv_h, UH, fv_H, transposes = cache_refine
+    op = RedistributionOperator(sh[lev],true)
+    cache_exchange = redistribution_cache(fv_h, op, fv_h_red)
   elseif restriction_method == :projection
     model_h, Uh, fv_h, dv_h, VH, AH, lH, xH, bH, bH0, assem = cache_refine
     op = RedistributionOperator(sh[lev],true)
@@ -390,11 +506,10 @@ end
 # A) Prolongation, without redistribution
 function LinearAlgebra.mul!(y::AbstractVector,A::DistributedGridTransferOperator{Val{:prolongation},Val{false}},x::AbstractVector)
   cache_refine, cache_redist = A.cache
-  model_h, Uh, fv_h, dv_h, UH, fv_H, dv_H = cache_refine
+  model_h, Uh, fv_h, dv_h, UH, fv_H, dv_H, matrices = cache_refine
 
   copy!(fv_H,x) # Matrix layout -> FE layout
-  uH = FEFunction(UH,fv_H,dv_H)
-  uh = interpolate!(uH,fv_h,Uh)
+  _interpolate!(fv_h,matrices,fv_H,dv_H,Uh,UH)
   copy!(y,fv_h) # FE layout -> Matrix layout
 
   return y
@@ -446,14 +561,13 @@ end
 # C) Prolongation, with redistribution
 function LinearAlgebra.mul!(y::PVector,A::DistributedGridTransferOperator{Val{:prolongation},Val{true}},x::Union{PVector,Nothing})
   cache_refine, cache_redist = A.cache
-  model_h, Uh, fv_h, dv_h, UH, fv_H, dv_H = cache_refine
+  model_h, Uh, fv_h, dv_h, UH, fv_H, dv_H, matrices = cache_refine
   fv_h_red, op_redist, cache_exchange = cache_redist
 
   # 1 - Interpolate in coarse partition
   if !isa(x,Nothing)
     copy!(fv_H,x) # Matrix layout -> FE layout
-    uH = FEFunction(UH,fv_H,dv_H)
-    uh = interpolate!(uH,fv_h,Uh)
+    _interpolate!(fv_h,matrices,fv_H,dv_H,Uh,UH)
   end
 
   # 2 - Redistribute from coarse partition to fine partition
@@ -529,6 +643,34 @@ function LinearAlgebra.mul!(y::Union{PVector,Nothing},A::DistributedGridTransfer
   end
 
   return y 
+end
+
+###############################################################
+
+# E.1) Restriction, without redistribution, by the transposed interpolation
+function LinearAlgebra.mul!(y::AbstractVector,A::DistributedGridTransferOperator{Val{:restriction},Val{false},Val{:transpose}},x::AbstractVector)
+  cache_refine, cache_redist = A.cache
+  model_h, Uh, fv_h, UH, fv_H, transposes = cache_refine
+  return _restrict_with_transposes!(y,fv_H,transposes,x)
+end
+
+# E.2) Restriction, with redistribution, by the transposed interpolation
+function LinearAlgebra.mul!(y::Union{PVector,Nothing},A::DistributedGridTransferOperator{Val{:restriction},Val{true},Val{:transpose}},x::PVector)
+  cache_refine, cache_redist = A.cache
+  model_h, Uh, fv_h, UH, fv_H, transposes = cache_refine
+  fv_h_red, op_redist, cache_exchange = cache_redist
+
+  # 1 - Redistribute from fine partition to coarse partition
+  copy!(fv_h_red,x)
+  consistent!(fv_h_red) |> fetch
+  redistribute!(fv_h,op_redist,fv_h_red,cache_exchange)
+
+  # 2 - Restrict in coarse partition
+  if !isa(y,Nothing)
+    _restrict_with_transposes!(y,fv_H,transposes,fv_h)
+  end
+
+  return y
 end
 
 ###############################################################
