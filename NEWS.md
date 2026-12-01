@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Added
 
 - Added CondensedBlockJacobi solver, same as the BlockJacobi solver but with condensed local problems (for high-order discretizations). Works in serial and distributed. Since PR[#113](https://github.com/gridap/GridapSolvers.jl/pull/113).
+- Grid transfer operators of single field spaces now interpolate with precomputed matrices, and restrict residuals (`mode=:residual`) with their transpose instead of a dual projection.
 
 ## [0.7.1] - 2026-04-23
 

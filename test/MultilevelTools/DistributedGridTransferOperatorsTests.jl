@@ -1,5 +1,6 @@
 module DistributedGridTransferOperatorsTests
 using MPI
+using LinearAlgebra
 using PartitionedArrays
 using Gridap, Gridap.Algebra
 using GridapDistributed
@@ -111,6 +112,37 @@ function main_driver(parts,mh,sol,trials,tests,mats,vecs,qdegree,rm,mode)
   end
 end
 
+# The residual restriction is the transpose of the prolongation: <R r, x> = <r, P x>
+function transpose_driver(parts,mh,tests,mats,qdegree)
+  restrictions, prolongations = setup_transfer_operators(tests, qdegree; mode=:residual)
+  for lev in 1:num_levels(mh)-1
+    parts_h = get_level_parts(mh,lev)
+    parts_H = get_level_parts(mh,lev+1)
+    i_am_in(parts_h) || continue
+    i_am_main(parts) && println("  >> Level: ", lev, ", transpose")
+
+    rh = prandn(partition(axes(mats[lev],2)))
+    consistent!(rh) |> wait
+    yh = similar(rh)
+    if i_am_in(parts_H)
+      xH = prandn(partition(axes(mats[lev+1],2)))
+      consistent!(xH) |> wait
+      yH = similar(xH)
+    else
+      xH, yH = nothing, nothing
+    end
+
+    mul!(yH,restrictions[lev],rh)
+    mul!(yh,prolongations[lev],xH)
+    left = dot(rh,yh)
+    if i_am_in(parts_H)
+      right = dot(yH,xH)
+      i_am_main(parts) && println("      - <r,P x> = ", left, ", <R r,x> = ", right)
+      @test abs(left - right) <= 1.e-10*(abs(left) + abs(right))
+    end
+  end
+end
+
 u_hdiv(x)  = VectorValue([x[2]-x[1],x[1]-x[2]])
 u_h1(x)    = x[1]+x[2]
 #u_h1(x)   = x[1]*(1-x[1])*x[2]*(1-x[2])
@@ -143,6 +175,7 @@ function main(distribute,np,Dc,np_x_level)
             println("  - restriction_method   = ", rm)
           end
           main_driver(parts,mh,u,trials,tests,mats,vecs,qdegree,rm,mode)
+          transpose_driver(parts,mh,tests,mats,qdegree)
         end
       end
     end
