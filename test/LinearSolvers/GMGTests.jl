@@ -3,6 +3,7 @@ module GMGTests
 using MPI
 using Test
 using LinearAlgebra
+using SparseArrays
 using FillArrays
 
 using Gridap
@@ -140,6 +141,21 @@ function gmg_driver_from_mats(
     if i_am_main(parts)
       println("L2 error = ", e_l2)
     end
+  end
+
+  # Scale the level matrices by 2 in place and redo the setup. Solving with 2b should then give
+  # the same solution in the same number of iterations. Patch smoothers are skipped, since they
+  # need a vector to update.
+  if stype != :patch
+    niters = solver.log.num_iters
+    map(smatrices) do Ah
+      map(a -> rmul!(nonzeros(a),2.0),partition(Ah))
+    end
+    numerical_setup!(ns,A)
+    y = pfill(0.0,partition(axes(A,2)))
+    solve!(y,ns,2.0*b)
+    @test solver.log.num_iters == niters
+    @test norm(y-x) <= 1.0e-8*norm(x)
   end
 end
 

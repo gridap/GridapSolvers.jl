@@ -12,12 +12,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added CondensedBlockJacobi solver, same as the BlockJacobi solver but with condensed local problems (for high-order discretizations). Works in serial and distributed. Since PR[#113](https://github.com/gridap/GridapSolvers.jl/pull/113).
 - Added `get_solver_tolerances` for `CGSolver`, `GMRESSolver`, `FGMRESSolver` and `MINRESSolver`.
 - Added the `zero_initial_guess` keyword to `GMRESSolver`, `FGMRESSolver`, `CGSolver` and `MINRESSolver`. If set, the solver starts from zero and skips the first matrix-vector product, which is useful for Krylov smoothers.
+- Added `numerical_setup!` for `GMGLinearSolverFromMatrices`, for level matrices that have been updated in-place.
+- Added inexact Newton to `NewtonSolver` through the new `forcing` keyword, together with the `EisenstatWalker` forcing term.
+- Added the `reuse_preconditioner` keyword to `NewtonSolver`, to set up the linear solver once per nonlinear solve.
 
 ### Changed
 
 - `GMRESSolver` and `FGMRESSolver` no longer compute the residual after their last iteration.
-- Added inexact Newton to `NewtonSolver` through the new `forcing` keyword, together with the `EisenstatWalker` forcing term.
-- Added the `reuse_preconditioner` keyword to `NewtonSolver`, to set up the linear solver once per nonlinear solve.
+
+### Fixed
+
+- Added the missing `numerical_setup!` for the IterativeSolvers.jl wrappers, which Gridap's ODE solvers call at every stage. Closes #60.
 
 ## [0.7.1] - 2026-04-23
 
