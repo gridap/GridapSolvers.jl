@@ -80,7 +80,7 @@ function GridapPETSc.Finalize(ns::PETScElasticityNumericalSetup)
   nothing
 end
 
-function Gridap.Algebra.numerical_setup(ss::PETScElasticitySymbolicSetup,_A::PSparseMatrix)
+function Gridap.Algebra.numerical_setup(ss::PETScElasticitySymbolicSetup,_A::AbstractMatrix)
   _num_dims(space::FESpace) = num_cell_dims(get_triangulation(space))
   _num_dims(space::GridapDistributed.DistributedSingleFieldFESpace) = getany(map(_num_dims,local_views(space)))
   s = ss.solver
