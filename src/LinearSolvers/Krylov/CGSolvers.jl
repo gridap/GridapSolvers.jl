@@ -3,23 +3,27 @@
       ...
     end
 
-    CGSolver(Pl;maxiter=1000,atol=1e-12,rtol=1.e-6,flexible=false,verbose=0,name="CG")
+    CGSolver(Pl;maxiter=1000,atol=1e-12,rtol=1.e-6,flexible=false,zero_initial_guess=false,verbose=0,name="CG")
 
   Left-Preconditioned Conjugate Gradient solver.
+
+  If `zero_initial_guess=true`, the solver ignores the contents of `x` and starts from zero, which
+  saves one matrix-vector product per solve.
 """
 struct CGSolver{TL<:NothingOrSolver,TD} <: Gridap.Algebra.LinearSolver
   Pl       :: TL
   log      :: ConvergenceLog{Float64}
   diag     :: TD
   flexible :: Bool
+  zero_initial_guess :: Bool
 end
 
 CGSolver(;Pl=nothing,kwargs...) = CGSolver(Pl;kwargs...)
 
-function CGSolver(Pl;maxiter=1000,atol=1e-12,rtol=1.e-6,diagnostic=nothing,flexible=false,verbose=0,name="CG")
+function CGSolver(Pl;maxiter=1000,atol=1e-12,rtol=1.e-6,diagnostic=nothing,flexible=false,zero_initial_guess=false,verbose=0,name="CG")
   tols = SolverTolerances{Float64}(;maxiter=maxiter,atol=atol,rtol=rtol)
   log  = ConvergenceLog(name,tols;verbose=verbose)
-  return CGSolver(Pl,log,diagnostic,flexible)
+  return CGSolver(Pl,log,diagnostic,flexible,zero_initial_guess)
 end
 
 AbstractTrees.children(s::CGSolver) = [s.Pl]
@@ -76,7 +80,11 @@ function Algebra.solve!(x::AbstractVector,ns::CGNumericalSetup,b::AbstractVector
   w,p,z,r = caches
 
   # Initial residual
-  mul!(w,A,x); r .= b .- w
+  if solver.zero_initial_guess
+    fill!(x,zero(eltype(x))); r .= b
+  else
+    mul!(w,A,x); r .= b .- w
+  end
   fill!(p,zero(eltype(p)))
   fill!(z,zero(eltype(z)))
   γ = one(eltype(p))
@@ -136,3 +144,5 @@ end
   end
   return update!(x,δ,γ)
 end
+
+SolverInterfaces.get_solver_tolerances(s::CGSolver) = s.log.tols # inexact-Newton requires this
