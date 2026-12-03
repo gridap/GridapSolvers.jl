@@ -16,7 +16,6 @@ using GridapSolvers.SolverInterfaces
 using Gridap.MultiField: BlockSparseMatrixAssembler
 using Gridap.MultiField: split_fespace, combine_fespaces
 
-using GridapDistributed: to_parray_of_arrays
 using GridapDistributed: DistributedFESpace, DistributedSingleFieldFESpace
 using GridapDistributed: DistributedMultiFieldFESpace, DistributedMultiFieldFEFunction
 
