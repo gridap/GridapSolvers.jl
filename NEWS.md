@@ -13,11 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added `AdditiveSchwarzSolver`, an additive Schwarz preconditioner for `PSparseMatrix` on user-given subdomains with any overlap. `type=:restrict` (default) gives restricted additive Schwarz, `type=:basic` the symmetric variant for `CGSolver`. Supports any local solver and in-place `numerical_setup!`.
 - Added `get_solver_tolerances` for `CGSolver`, `GMRESSolver`, `FGMRESSolver` and `MINRESSolver`.
 - Added the `zero_initial_guess` keyword to `GMRESSolver`, `FGMRESSolver`, `CGSolver` and `MINRESSolver`. If set, the solver starts from zero and skips the first matrix-vector product, which is useful for Krylov smoothers.
+- Added `numerical_setup!` for `GMGLinearSolverFromMatrices`, for level matrices that have been updated in-place.
+- Added inexact Newton to `NewtonSolver` through the new `forcing` keyword, together with the `EisenstatWalker` forcing term.
+- Added the `reuse_preconditioner` keyword to `NewtonSolver`, to set up the linear solver once per nonlinear solve.
 
 ### Changed
 
 - `GMRESSolver` and `FGMRESSolver` no longer compute the residual after their last iteration.
-- Added `numerical_setup!` for `GMGLinearSolverFromMatrices`, for level matrices that have been updated in-place.
 
 ### Fixed
 

@@ -42,6 +42,8 @@ function main(ranks,model::ModelTypes,solver::Symbol)
     nls = NLsolveNonlinearSolver(ls; show_trace=true, method=:anderson, linesearch=BackTracking(), iterations=40, m=10)
   elseif solver == :newton
     nls = NewtonSolver(ls,maxiter=20,verbose=true)
+  elseif solver == :newton_inexact
+    nls = NewtonSolver(ls,maxiter=20,verbose=true,forcing=EisenstatWalker(),reuse_preconditioner=true)
   elseif solver == :newton_continuation
     op = ContinuationFEOperator(op,op,2;reuse_caches=true)
     nls = NewtonSolver(ls,maxiter=20,verbose=true)
