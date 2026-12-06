@@ -49,6 +49,8 @@ Given a linear system ``Ax = b``, a **preconditioner** is an operator that takes
 
 ```@docs
   JacobiLinearSolver
+  AdditiveSchwarzSolver
+  SchwarzLinearSolver
   GMGLinearSolverFromMatrices
   GMGLinearSolverFromWeakform
   GMGLinearSolver

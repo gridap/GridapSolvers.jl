@@ -11,11 +11,11 @@ using GridapSolvers.LinearSolvers
 sol(x) = x[1] + x[2]
 f(x)   = -Δ(sol)(x)
 
-function test_solver(solver,op,Uh,dΩ)
+function test_solver(solver,op,Uh,dΩ;x0=0.0)
   A, b = get_matrix(op), get_vector(op);
   ns = numerical_setup(symbolic_setup(solver,A),A)
 
-  x = allocate_in_domain(A); fill!(x,0.0)
+  x = allocate_in_domain(A); fill!(x,x0)
   solve!(x,ns,b)
 
   u  = interpolate(sol,Uh)
@@ -23,6 +23,14 @@ function test_solver(solver,op,Uh,dΩ)
   eh = uh - u
   E  = sum(∫(eh*eh)*dΩ)
   @test E < 1.e-6
+end
+
+# With zero_initial_guess=true the solver should ignore x: starting from x = 1, it must take the
+# same iterations as the default solver starting from x = 0.
+function test_zero_initial_guess(solver,zero_solver,op,Uh,dΩ)
+  test_solver(solver,op,Uh,dΩ)
+  test_solver(zero_solver,op,Uh,dΩ;x0=1.0)
+  @test zero_solver.log.num_iters == solver.log.num_iters
 end
 
 function get_mesh(parts,np)
@@ -91,6 +99,23 @@ function main(distribute,np)
 
   minres = LinearSolvers.MINRESSolver(;Pl=P,rtol=1.e-8,verbose=verbose)
   test_solver(minres,op,Uh,dΩ)
+
+  # Zero initial guess
+  test_zero_initial_guess(
+    LinearSolvers.GMRESSolver(40;Pr=P,Pl=P,rtol=1.e-8,verbose=verbose),
+    LinearSolvers.GMRESSolver(40;Pr=P,Pl=P,rtol=1.e-8,verbose=verbose,zero_initial_guess=true),op,Uh,dΩ)
+  test_zero_initial_guess(
+    LinearSolvers.GMRESSolver(10;restart=true,rtol=1.e-8,verbose=verbose),
+    LinearSolvers.GMRESSolver(10;restart=true,rtol=1.e-8,verbose=verbose,zero_initial_guess=true),op,Uh,dΩ)
+  test_zero_initial_guess(
+    LinearSolvers.FGMRESSolver(10,P;restart=true,rtol=1.e-8,verbose=verbose),
+    LinearSolvers.FGMRESSolver(10,P;restart=true,rtol=1.e-8,verbose=verbose,zero_initial_guess=true),op,Uh,dΩ)
+  test_zero_initial_guess(
+    LinearSolvers.CGSolver(P;rtol=1.e-8,verbose=verbose),
+    LinearSolvers.CGSolver(P;rtol=1.e-8,verbose=verbose,zero_initial_guess=true),op,Uh,dΩ)
+  test_zero_initial_guess(
+    LinearSolvers.MINRESSolver(;Pl=P,rtol=1.e-8,verbose=verbose),
+    LinearSolvers.MINRESSolver(;Pl=P,rtol=1.e-8,verbose=verbose,zero_initial_guess=true),op,Uh,dΩ)
 end
 
 nvec = [4,10,20,100,200]

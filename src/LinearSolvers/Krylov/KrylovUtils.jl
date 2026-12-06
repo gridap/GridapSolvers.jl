@@ -53,6 +53,30 @@ function krylov_residual!(r,x,A,b,Pl::Nothing,w)
   r .= b .- r
 end
 
+"""
+    krylov_initial_residual!(r,x,A,b,Pl,w,zero_initial_guess)
+
+  Same as `krylov_residual!`, but if `zero_initial_guess` is `true` it sets `x` to zero and skips
+  the product `A⋅x`.
+"""
+function krylov_initial_residual!(r,x,A,b,Pl,w,zero_initial_guess::Bool)
+  if zero_initial_guess
+    fill!(x,zero(eltype(x)))
+    w .= b
+    solve!(r,Pl,w)
+  else
+    krylov_residual!(r,x,A,b,Pl,w)
+  end
+end
+function krylov_initial_residual!(r,x,A,b,Pl::Nothing,w,zero_initial_guess::Bool)
+  if zero_initial_guess
+    fill!(x,zero(eltype(x)))
+    r .= b
+  else
+    krylov_residual!(r,x,A,b,Pl,w)
+  end
+end
+
 # Lanczos algorithm
 
 struct LanczosDiagnostic{T}

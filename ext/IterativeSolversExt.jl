@@ -102,7 +102,7 @@ end
 
 # Numerical setup
 
-struct IterativeLinearSolverNS <: Algebra.NumericalSetup
+mutable struct IterativeLinearSolverNS <: Algebra.NumericalSetup
   solver
   A
   caches
@@ -158,6 +158,19 @@ function IterativeSolvers.ssor_iterable(
     return IterativeSolvers.ssor_iterable(xi,Aii,bi,ω;maxiter=maxiter)
   end
   return iterables
+end
+
+# Update
+
+# The matrix is usually the same object, updated in place by the caller. The caches of the CG and
+# GMRES/MINRES solvers do not depend on it, and those of SSOR are views of its values, so nothing
+# else needs to change. A different matrix object gets a new numerical setup.
+function Algebra.numerical_setup!(ns::IterativeLinearSolverNS,A::AbstractMatrix)
+  if A !== ns.A
+    new = numerical_setup(IterativeLinearSolverSS(ns.solver),A)
+    ns.A, ns.caches = new.A, new.caches
+  end
+  return ns
 end
 
 # Solve
